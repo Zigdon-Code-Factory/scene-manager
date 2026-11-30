@@ -1,0 +1,13 @@
+{
+  "name": "scene-manager",
+  "version": "3.0.0",
+  "description": "Cartoon Director's Storyboard, Animatic, Version Control & SQLite Editing Log Studio",
+  "private": true,
+  "scripts": {
+    "start": "node server.js",
+    "dev": "node server.js"
+  },
+  "engines": {
+    "node": ">=22.5.0"
+  }
+}

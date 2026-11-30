@@ -1,6 +1,1085 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Scene Manager</title><link rel="stylesheet" href="style.css"></head>
-<body><header><div><span class="eyebrow">ANIMATION PRODUCTION</span><h1>Scene Manager</h1></div><div class="actions"><button id="exportBtn">Export</button><label class="button">Import<input id="importFile" type="file" accept="application/json"></label><button class="primary" id="addEpisode">+ Episode</button></div></header>
-<main><aside><label>Production</label><input id="projectTitle"><div class="label-row"><b>Episodes</b><span id="stats"></span></div><div id="episodes"></div></aside>
-<section class="board"><div class="board-head"><div><span class="eyebrow" id="episodeNumber"></span><input id="episodeTitle" class="title"></div><button id="addScene" class="primary">+ Scene</button></div><div id="sceneBoard"></div></section>
-<aside class="inspector"><div id="emptyInspector"><h2>Select a shot</h2><p>Choose a shot card to edit its production details, notes, and connections.</p></div><div id="shotInspector" hidden><span class="eyebrow" id="shotPath"></span><input id="shotTitle" class="title"><label>Description</label><textarea id="shotDescription"></textarea><div class="grid"><div><label>Duration</label><input id="shotDuration" placeholder="4 sec"></div><div><label>Status</label><select id="shotStatus"><option>Idea</option><option>Storyboard</option><option>Layout</option><option>Animation</option><option>Review</option><option>Final</option></select></div></div><label>Production notes</label><textarea id="shotNotes"></textarea><label>Connect to another shot</label><select id="connectionTarget"></select><input id="connectionLabel" placeholder="Continuity, match cut, same asset..."><button id="addConnection" class="primary wide">Add connection</button><div id="connections"></div><button id="deleteShot" class="danger wide">Delete shot</button></div></aside></main><script src="app.js"></script></body></html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scene Manager — Cartoon Director's Storyboard & Animatic Desk</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <a href="#deskView" class="skip-link">Skip to workspace</a>
+  <span id="playbackState" hidden>Playback paused</span>
+  <span id="noteChangeReceipt" hidden aria-hidden="true"></span>
+  <div id="shotAnnouncement" class="screen-reader-only" role="status"></div>
+  <header class="studio-header">
+    <div class="topbar">
+      <h1 class="wordmark"><span class="brand-mark" aria-hidden="true"></span><span class="brand-name">Scene Manager</span></h1>
+      <nav class="view-tabs" aria-label="Workspace mode">
+        <button class="view-tab active" data-view="desk" aria-keyshortcuts="1" aria-current="page" title="Director's Desk (1)">Desk <kbd class="nav-key" aria-hidden="true">1</kbd></button>
+        <button class="view-tab" data-view="board" aria-keyshortcuts="2" title="Storyboard Wall (2)">Board <kbd class="nav-key" aria-hidden="true">2</kbd></button>
+        <button class="view-tab" data-view="theater" aria-keyshortcuts="3" title="Screening Theater (3)">Theater <kbd class="nav-key" aria-hidden="true">3</kbd></button>
+      </nav>
+      <div class="topbar-right">
+        <button id="guestSignIn" type="button" class="btn-accent-sm" aria-haspopup="dialog" hidden>Sign in</button>
+        <button id="openLogBtn" aria-describedby="logCountScope" aria-keyshortcuts="L" aria-haspopup="dialog" class="btn-ghost" title="Studio editing log (L)">Log <span id="topLogCount" class="log-count-pill mono">0</span> <kbd class="tool-key" aria-hidden="true">L</kbd></button>
+        <details class="menu studio-menu" name="studio-menus">
+          <summary title="Files, project access and studio account settings"><span id="accountAvatar" class="avatar-dot" aria-hidden="true"></span><span class="studio-menu-label"><span class="files-label">Studio<span class="access-label"> account</span></span><span class="phone-studio-label">Account</span></span> <span class="account-identity"><span id="accountName">Guest</span> <small id="accountRole"></small></span></summary>
+          <div class="menu-panel" id="studioCommands">
+            <div class="studio-command-group" role="group" aria-label="Studio">
+              <span class="command-heading" aria-hidden="true">Studio</span>
+              <button id="accountBtn" aria-haspopup="dialog" class="account-pill-btn"><span>Account</span> <span id="menuAccountName">Sign in</span></button>
+              <button id="openPermBtn" aria-keyshortcuts="A" aria-haspopup="dialog" class="btn-ghost" title="Project and episode permissions (A)">Project access <span id="topRoleBadge" class="role-badge mono">owner</span> <kbd class="tool-key" aria-hidden="true">A</kbd></button>
+              <button id="shortcutsBtn" aria-keyshortcuts="?" aria-haspopup="dialog">Keyboard shortcuts</button>
+              <label class="menu-shortcut-setting"><input id="menuShortcutToggle" type="checkbox" checked>Enable single-key shortcuts</label>
+            </div>
+            <div class="studio-command-group" role="group" aria-label="Project">
+              <span class="command-heading" aria-hidden="true">Project files</span>
+              <button id="quickCommitBtn" aria-keyshortcuts="Control+S Meta+S" aria-haspopup="dialog" class="btn-ghost" title="Save snapshot (Ctrl+S)">Snapshot</button>
+              <button id="printSheetBtn">Print shot sheet</button>
+              <button id="exportBtn">Export project</button>
+              <label class="file-btn">Import project<input id="importFile" type="file" accept="application/json"></label>
+            </div>
+            <span id="dbModeBadge" class="db-badge mono">Local</span>
+          </div>
+        </details>
+
+      </div>
+    </div>
+    <div class="context-bar">
+      <details class="menu project-menu" name="studio-menus">
+        <summary title="Switch or edit project and episode"><span class="context-label">Project</span> <strong id="projectName"></strong> <span class="context-slash" aria-hidden="true">/</span> <span id="episodeName"></span> <span id="compactProjectTiming" class="mono"></span></summary>
+        <div class="menu-panel project-fields">
+          <label for="seriesSelect">Active project</label>
+          <div class="picker-row"><select id="seriesSelect"></select><button id="addSeriesBtn">+ Project</button></div>
+          <label for="showTitleInput">Project title</label><input id="showTitleInput" type="text">
+          <label for="episodeSelect">Active episode</label>
+          <div class="picker-row"><select id="episodeSelect"></select><button id="addEpisodeBtn">+ Episode</button></div>
+          <button id="editEpisodeBtn" aria-haspopup="dialog">Episode settings</button>
+        </div>
+      </details>
+      <div class="vcs-bar">
+        <div class="cut-overview"><button id="branchQuickBtn" aria-describedby="cutSaveHelp" aria-keyshortcuts="H" aria-haspopup="dialog" class="branch-pill-btn" title="Version history (H)">Versions <span aria-hidden="true">·</span> <span id="topBranchName" class="mono">main</span> <kbd class="tool-key" aria-hidden="true">H</kbd></button></div>
+      </div>
+      <span id="cutSaveHelp" hidden></span>
+      <span id="logCountScope" hidden>Entries you can view across the studio</span>
+      <div class="runtime-pill">
+        <button id="compactCutState" aria-describedby="cutSaveHelp" aria-keyshortcuts="H" class="mono" aria-haspopup="dialog" title="Open version history"><span class="compact-cut-label">Versions</span> <span id="compactCutName">main</span></button><span class="save-indicator" role="status" aria-atomic="true"><span id="saveDot" class="dot-live" aria-hidden="true"></span><span id="saveMessage"><span id="saveState">Ready</span></span></span>
+        <span class="runtime-settings" id="runtimeSettings"><span class="runtime-label">Runtime</span><span id="runtimeDisplay" class="mono" title="Episode runtime">0.0s</span>
+        <span class="frame-rate-label">Frame rate</span><button id="fpsToggleBtn" class="fps-chip mono" title="Change frame rate">24 fps</button></span>
+      </div>
+    </div>
+  </header>
+
+  <main id="emptyStudio" class="empty-studio" tabindex="-1" hidden aria-labelledby="emptyStudioTitle">
+    <h1 id="emptyStudioTitle">No episodes to preview</h1>
+    <p id="emptyStudioMessage"></p>
+    <button type="button" class="btn-accent-sm" id="emptyAccount">Sign in</button>
+    <button type="button" id="retryStudio">Try again</button>
+  </main>
+
+  <!-- VIEW 1: DIRECTOR'S DESK -->
+  <main id="deskView" class="workspace-desk" tabindex="-1" aria-label="Director’s desk" data-panel="stage" data-sidebar="sheet">
+    <div class="desk-panel-bar">
+      <div class="desk-panels" role="tablist" aria-label="Desk panels">
+        <button role="tab" id="deskTab-stage" data-panel="stage" aria-controls="stagePanel" tabindex="0" aria-selected="true">Sketch stage</button>
+        <button role="tab" id="deskTab-scenes" data-panel="scenes" aria-controls="scenesPanel" tabindex="-1" aria-selected="false">Find shots</button>
+        <button role="tab" id="deskTab-sheet" data-panel="sheet" aria-controls="sheetPanel" tabindex="-1" aria-selected="false">
+          <span>Shot sheet</span><small id="phoneSheetBadge" hidden><span id="phoneSheetOverrun"></span><span id="phoneSheetSeparator" hidden> · </span><span id="phoneSheetNote"></span></small>
+        </button>
+      </div>
+    </div>
+    <div class="desk-upper">
+      <!-- LIGHT-TABLE SKETCH STAGE -->
+      <div role="region" class="stage-column" id="stagePanel" aria-label="Sketch stage">
+        <h1 class="drawing-view-title screen-reader-only">Drawing view</h1>
+        <div class="stage-heading">
+          <div><div class="stage-context"><span class="eyebrow" id="activeSceneLabel">Sketch stage</span></div><h2 id="activeShotTitle">Storyboard</h2><button type="button" id="stageSearchStatus" hidden title="Clear the Desk search and show this shot in the timeline">Outside search results · Show shot</button></div>
+          <span class="stage-status" id="activeShotStatus"></span>
+          <div class="stage-heading-actions"><button type="button" id="drawingToolsToggle" aria-expanded="false" aria-controls="deskDrawingShelf deskPoseStrip">
+            <span>Drawing tools</span><small id="drawingToolState">Ink</small>
+          </button><button type="button" id="drawingCut" aria-describedby="cutSaveHelp" aria-haspopup="dialog" aria-keyshortcuts="H" title="Open cuts and version history (H)"><span>Versions · <b id="drawingBranch" class="mono">main</b></span><small id="drawingSaveState" role="status">Ready</small></button><button type="button" id="expandStageBtn" class="btn-ghost" aria-pressed="false" title="Draw with the side panels and filmstrip hidden">Expand canvas</button></div>
+          <div id="cameraToolHelp" hidden>
+            <p id="cameraDragHint">Drag a frame to move it or a corner to resize. Editing either frame sets the camera move to Custom Box.</p>
+            <button id="openCameraSettings" type="button">Camera settings</button>
+          </div>
+        </div>
+        <!-- DRAWING & FRAMING TOOLBAR -->
+        <div id="deskDrawingShelf" class="stage-toolbar">
+          <div class="tool-group" role="group" aria-label="Drawing tools">
+            <button class="tool-btn" data-tool="rough" aria-keyshortcuts="P" title="Blue Rough Pencil (P)">
+              <span class="swatch swatch-blue"></span> <span class="tool-label">Pencil</span> <kbd class="tool-key" aria-hidden="true">P</kbd>
+            </button>
+            <button class="tool-btn active" data-tool="ink" aria-keyshortcuts="B" title="Cartoon Ink Pen (B)">
+              <span class="swatch swatch-ink"></span> <span class="tool-label">Ink</span> <kbd class="tool-key" aria-hidden="true">B</kbd>
+            </button>
+            <button class="tool-btn" data-tool="marker" aria-keyshortcuts="M" title="Silhouette / Value Marker (M)">
+              <span class="swatch swatch-grey"></span> <span class="tool-label">Shade</span> <kbd class="tool-key" aria-hidden="true">M</kbd>
+            </button>
+            <button class="tool-btn" data-tool="redline" aria-keyshortcuts="R" title="Director Redline Notes (R)">
+              <span class="swatch swatch-red"></span> <span class="tool-label">Redline</span> <kbd class="tool-key" aria-hidden="true">R</kbd>
+            </button>
+            <button class="tool-btn" data-tool="eraser" aria-keyshortcuts="E" title="Eraser (E)">
+              <span class="tool-label">Eraser</span> <kbd class="tool-key" aria-hidden="true">E</kbd>
+            </button>
+            <button class="tool-btn" data-tool="camera" aria-describedby="cameraDragHint" aria-keyshortcuts="C" title="Camera Start/End Framing Box (C)">
+              <span class="tool-label">Camera</span> <kbd class="tool-key" aria-hidden="true">C</kbd>
+            </button>
+          </div>
+
+          <details id="drawingOptions" class="drawing-options menu">
+            <summary><span id="layerMenuLabel">Brush &amp; layers</span> <span id="brushSummary" class="brush-summary"></span></summary>
+            <div class="drawing-options-body">
+          <div id="brushSizeGroup" class="tool-group compact">
+            <label class="size-control" title="Brush Size ([ / ])">
+              <span class="tiny-label">Brush size</span>
+              <input id="brushSizeInput" aria-label="Brush size" aria-valuetext="4 pixels" aria-keyshortcuts="[ ]" type="range" min="1" max="36" value="4">
+              <span id="brushSizeVal" aria-hidden="true" class="mono tiny-val">4 px</span>
+            </label>
+          </div>
+
+          <div class="tool-group compact">
+            <button id="guidesToggleBtn" aria-keyshortcuts="G" class="toggle-chip active" title="Toggle Rule of Thirds &amp; Safe Frame (G)">Guides <kbd class="tool-key" aria-hidden="true">G</kbd></button>
+            <button id="redlineVisBtn" class="toggle-chip active" title="Show/Hide Director Redline Layer">Redline layer</button>
+            <button id="roughVisBtn" class="toggle-chip active" title="Show/Hide Blue Rough Layer">Rough layer</button>
+          </div>
+          <div class="layer-actions">
+            <label class="file-btn reference-action" title="Import a reference image onto the rough layer">
+              Import reference image…
+              <input id="refImageInput" type="file" accept="image/*">
+            </label>
+            <button id="clearLayerBtn" class="btn-icon danger-text" title="Clear active layer">Clear layer</button>
+          </div>
+            </div>
+          </details>
+          <button id="placeLineBtn" type="button" aria-haspopup="dialog" title="Draw a line by entering its start and end coordinates">Place line…</button>
+        </div>
+
+        <!-- MAIN 16:9 LIGHT-TABLE VIEWPORT -->
+        <div class="stage-viewport" id="stageViewport">
+          <div class="board-frame" id="boardFrame">
+            <div class="pegbar">
+              <span class="peg peg-slot"></span>
+              <span class="peg peg-round"></span>
+              <span class="peg peg-slot"></span>
+              <span class="pegbar-label mono" id="stageShotTag"><span id="stageSlate">SC01-010</span><span id="stageShotDetails"> · WIDE · 2.5s</span><span id="stagePoseNumber"></span></span>
+              <span class="peg peg-slot"></span>
+              <span class="peg peg-round"></span>
+              <span class="peg peg-slot"></span>
+            </div>
+
+            <div class="canvas-stack" id="canvasStack" role="img" tabindex="0" aria-label="Current storyboard drawing">
+              <canvas id="paperCanvas" width="960" height="540"></canvas>
+              <canvas id="onionCanvas" width="960" height="540"></canvas>
+              <canvas id="roughCanvas" width="960" height="540"></canvas>
+              <canvas id="inkCanvas" width="960" height="540"></canvas>
+              <canvas id="redlineCanvas" width="960" height="540"></canvas>
+              <canvas id="overlayCanvas" width="960" height="540"></canvas>
+              <!-- LIVE ANIMATIC OVERLAY CANVAS (shown during playback) -->
+              <canvas id="playbackCanvas" width="960" height="540" hidden></canvas>
+
+              <!-- SUBTITLE & SFX BURN-IN DURING PLAYBACK -->
+              <div id="stageBurnIn" class="burn-in" hidden>
+                <div class="burn-in-top">
+                  <span id="burnShotCode" class="mono"></span>
+                  <span id="burnTimecode" class="mono"></span>
+                </div>
+                <div id="burnSfx" class="burn-sfx" hidden></div>
+                <div id="burnDialogue" class="burn-dialogue" hidden></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- SHOT POSES / KEY BEATS BAR -->
+        <div id="deskPoseStrip" class="pose-strip-bar">
+          <div class="pose-strip-left">
+            <div class="pose-keyframes"><span class="tiny-label">Key poses</span><div id="poseList" class="pose-list" role="group" aria-label="Key poses"></div></div>
+            <button id="onionToggleBtn" type="button" aria-keyshortcuts="O" aria-pressed="false" class="btn-chip toggle-chip" title="Overlay the previous pose or shot (O)">Onion skin <kbd class="tool-key" aria-hidden="true">O</kbd></button>
+            <div class="pose-tools"><button id="addPoseBtn" class="btn-chip" title="Add another key pose/beat inside this shot">+ Pose</button>
+            <button id="dupPoseBtn" class="btn-chip" title="Duplicate current pose">Duplicate</button>
+            <button id="delPoseBtn" aria-label="Delete pose" class="btn-chip danger-text" title="Delete current pose">Delete</button></div>
+          </div>
+          <details class="menu" id="poseActions" hidden>
+            <summary><span>Pose actions</span></summary>
+            <div class="menu-panel"></div>
+          </details>
+          <div class="pose-strip-right">
+            <button id="resetCamBoxBtn" class="btn-chip" title="Reset camera start/end framing boxes">Reset camera</button>
+            <button id="quickAddShotBtn" aria-keyshortcuts="N" class="btn-chip" title="Insert new shot after current (N)">+ Shot<span id="insertShotLabel"></span> <kbd class="tool-key" aria-hidden="true">N</kbd></button>
+          </div>
+        </div>
+        <div id="stageToolsBar"></div>
+        <section id="stageScriptBrief" class="stage-script-brief" aria-labelledby="stageBriefTitle" hidden>
+          <div><h3 id="stageBriefTitle">Shot script</h3><button type="button" id="openBriefScript">Open script</button></div>
+          <p id="stageBriefAction"></p>
+          <p id="stageBriefDialogue"></p>
+          <p id="stageBriefSound" hidden><span>Sound</span> <span></span></p>
+        </section>
+      </div>
+
+      <div id="deskSidebarHead">
+        <div id="deskSidebarTabs" role="tablist" aria-label="Production sidebar">
+          <button type="button" role="tab" id="sidebar-scenes" data-sidebar="scenes" aria-controls="scenesPanel" aria-selected="false" tabindex="-1">Scenes &amp; shots</button>
+          <button type="button" role="tab" id="sidebar-sheet" data-sidebar="sheet" aria-controls="sheetPanel" aria-selected="true">Shot sheet</button>
+        </div>
+      </div>
+      <!-- SCENE & SHOT OUTLINER -->
+      <div role="complementary" class="rail-left" id="scenesPanel" aria-label="Scenes and shots">
+        <div class="rail-head">
+          <h2 class="section-label">Scenes &amp; beats</h2>
+          <button id="addSceneBtn" class="btn-chip">+ Scene</button>
+        </div>
+        <div id="deskSearchHome">
+          <div class="desk-shot-search" id="shotSearch" role="search" aria-label="Shot search">
+            <label class="shot-search-field"><input id="shotSearchInput" type="search" aria-label="Find a shot" aria-controls="sceneList" aria-describedby="deskSearchCount" aria-keyshortcuts="/" placeholder="Find a shot" autocomplete="off"><kbd aria-hidden="true">/</kbd></label>
+            <label id="keepSearchLabel" title="Keep matching shots when you open a shot or switch workspaces" hidden><input type="checkbox" id="keepShotSearch"> Keep filter</label>
+            <button id="clearDeskSearch" type="button" aria-label="Clear shot search" hidden>Clear</button>
+          </div>
+        </div>
+        <div id="deskSearchCount" class="desk-search-count" role="status" aria-live="polite" aria-atomic="true"></div>
+        <div id="deskFilterHome">
+          <div id="boardFilterControls" role="group" aria-label="Shot filters">
+            <select id="boardStatusFilter" aria-label="Filter shots by status or dialogue timing">
+              <option value="all">All shots</option>
+              <option value="overrun">Dialogue overruns</option>
+              <option value="rough">Rough</option>
+              <option value="timing">Timing</option>
+              <option value="notes">Needs review</option>
+              <option value="locked">Approved</option>
+              <option value="cut">Cut</option>
+            </select>
+          </div>
+        </div>
+        <div id="outsideShotSearch" hidden><span id="outsideShotName"></span><button type="button" id="revealOpenShot">Show open shot</button></div>
+        <div id="sceneList" class="scene-tree"></div>
+        <div class="rail-foot">
+          <div id="episodeStats" class="muted-meta"></div>
+          <button id="moreRailShots" class="btn-ghost" aria-label="Show more shots" aria-controls="sceneList" hidden>More ↓</button>
+        </div>
+      </div>
+
+      <!-- RIGHT RAIL: DIRECTOR'S SHOT SHEET -->
+      <div role="complementary" class="rail-right" id="sheetPanel" tabindex="0" aria-label="Shot sheet">
+        <div id="deletedShotNotice" class="deleted-shot-notice" hidden>
+          <span id="deletedShotMessage"></span><button type="button" id="restoreShotBtn">Undo deletion</button>
+        </div>
+        <div id="inspectorEmpty" class="empty-state" hidden>
+          <h3>No Shot Selected</h3>
+          <p>Create a scene and shot to start blocking your cartoon.</p>
+        </div>
+
+        <div id="inspectorBody" class="inspector-body">
+          <div class="inspector-header">
+            <div class="sheet-slate"><img id="sheetPoster" alt="" hidden><h2 class="section-label">Shot sheet</h2><span id="inspectorCode" class="eyebrow mono">SC01-010</span></div>
+            <select id="shotStatusSelect" class="status-pill" aria-label="Director approval status">
+              <option value="rough">Rough</option>
+              <option value="timing">Timing</option>
+              <option value="notes">Needs review</option>
+              <option value="locked">Approved</option>
+              <option value="cut">Cut</option>
+            </select>
+            <label class="shot-title-field"><span>Shot title</span><input id="shotTitleInput" class="shot-title-input" type="text" placeholder="Beat / Shot title"></label>
+            <div class="shot-position-actions">
+              <button id="moveShotBtn" type="button" aria-label="Move shot" aria-haspopup="dialog">Move shot…</button>
+              <details class="menu shot-actions" id="shotActions">
+                <summary aria-label="More shot actions" title="More shot actions"><span>Shot actions</span></summary>
+                <div class="menu-panel">
+                  <button id="duplicateShotBtn">Duplicate shot</button>
+                  <button id="deleteShotBtn" class="danger-text">Delete shot…</button>
+                </div>
+              </details>
+            </div>
+          </div>
+
+          <div class="sheet-tabs" role="tablist" aria-label="Shot sheet sections">
+            <button id="sheetTab-timing" type="button" role="tab" aria-selected="true" tabindex="0" aria-controls="sheetPage-timing">Timing</button>
+            <button id="sheetTab-camera" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="sheetPage-camera">Camera</button>
+            <button id="sheetTab-script" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="sheetPage-script">Script<span id="scriptWarningMark" class="tab-alert" aria-hidden="true" hidden>!</span></button>
+            <button id="sheetTab-sound" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="sheetPage-sound">Sound</button>
+            <button id="sheetTab-notes" type="button" role="tab" aria-selected="false" tabindex="-1" aria-controls="sheetPage-notes">Notes<span id="noteTabDescription" class="screen-reader-only"></span><span id="sheetNoteFlag" class="sheet-count" aria-hidden="true" hidden>⚑</span></button>
+          </div>
+          <button type="button" id="scriptOverrun" aria-controls="sheetPage-script" hidden></button>
+          <div id="deskHistoryControls" role="group" aria-labelledby="historyScope">
+            <span id="historyScope">Shot history</span>
+            <button id="undoBtn" type="button" aria-keyshortcuts="Control+Z Meta+Z" disabled>Undo</button>
+            <button id="redoBtn" type="button" aria-keyshortcuts="Control+Shift+Z Meta+Shift+Z" disabled>Redo</button>
+          </div>
+          <div id="sheetPage-timing" role="tabpanel" aria-labelledby="sheetTab-timing">
+            <!-- SHOT TIMING -->
+            <div class="inspector-section duration-section">
+              <div class="section-row">
+                <h3 class="section-label">Shot duration</h3>
+                <span id="frameCountLabel" class="mono tiny-val">60f</span>
+              </div>
+
+              <div class="duration-editor">
+                <input id="shotDurationInput" aria-label="Shot duration in seconds" class="mono duration-input" type="number" min="0.2" max="60" step="0.1" value="2.5">
+                <label for="shotDurationInput">seconds</label>
+              </div>
+              <div class="timing-nudges" role="group" aria-label="Adjust shot duration">
+                <button class="nudge-btn mono" data-nudge="-0.5">-0.5s</button>
+                <button class="nudge-btn mono" data-nudge="-0.1">-0.1s</button>
+                <button class="nudge-btn mono" data-nudge="0.1">+0.1s</button>
+                <button class="nudge-btn mono" data-nudge="0.5">+0.5s</button>
+              </div>
+
+            </div>
+
+            <div class="inspector-section timing-range" id="shotRange">
+              <div class="section-row"><h3 id="rangeHeading" class="section-label">Episode timecode</h3><span class="tiny-val mono" id="rangeTimeFormat">MM:SS:FF</span></div>
+              <div id="shotRangeBar" role="img"></div>
+              <dl class="timecode-pair">
+                <div><dt>In</dt><dd id="rangeIn" class="mono"></dd></div>
+                <div><dt>Out</dt><dd id="rangeOut" class="mono"></dd></div>
+              </dl>
+            </div>
+          </div>
+          <div id="sheetPage-camera" role="tabpanel" aria-labelledby="sheetTab-camera" hidden>
+            <div class="inspector-section">
+              <div class="field-grid-3">
+                <label>
+                  <span>Framing</span>
+                  <select id="shotFramingSelect">
+                    <option value="EWS">EWS</option>
+                    <option value="WS">WS</option>
+                    <option value="MS">MS</option>
+                    <option value="MCU">MCU</option>
+                    <option value="CU">CU</option>
+                    <option value="ECU">ECU</option>
+                    <option value="OTS">OTS</option>
+                    <option value="POV">POV</option>
+                    <option value="INSERT">Insert</option>
+                    <option value="2-SHOT">2-Shot</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Angle</span>
+                  <select id="shotAngleSelect">
+                    <option value="Eye">Eye Level</option>
+                    <option value="Low">Low Angle</option>
+                    <option value="High">High Angle</option>
+                    <option value="Dutch">Dutch Tilt</option>
+                    <option value="Birds Eye">Bird's Eye</option>
+                    <option value="Worms Eye">Worm's Eye</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Cam Move</span>
+                  <select id="shotMoveSelect">
+                    <option value="Static">Static</option>
+                    <option value="Push In">Push In</option>
+                    <option value="Pull Out">Pull Out</option>
+                    <option value="Pan L">Pan Left</option>
+                    <option value="Pan R">Pan Right</option>
+                    <option value="Tilt Up">Tilt Up</option>
+                    <option value="Tilt Down">Tilt Down</option>
+                    <option value="Shake">Cam Shake</option>
+                    <option value="Custom Box">Custom Box</option>
+                  </select>
+                </label>
+              </div>
+              <div id="cameraPlacement" class="camera-placement">
+                <h3 class="section-label">Camera frame position</h3>
+                <p class="camera-sheet-hint">Drag a frame to move it or a corner to resize. Adjusting a frame sets the move to Custom Box.</p>
+                <label class="sheet-field"><span>Frame</span><select id="cameraEndpoint"><option value="cameraStart">Start</option><option value="cameraEnd">End</option></select></label>
+                <div class="field-grid-2">
+                  <label><span>Left (%)</span><input data-camera-axis="x" type="number" min="0" max="80" step="1"></label>
+                  <label><span>Top (%)</span><input data-camera-axis="y" type="number" min="0" max="80" step="1"></label>
+                  <label><span>Width (%)</span><input data-camera-axis="w" type="number" min="20" max="100" step="1"></label>
+                  <label><span>Height (%)</span><input data-camera-axis="h" type="number" min="20" max="100" step="1"></label>
+                </div>
+              </div>
+            </div>
+          </div>
+          <div id="sheetPage-script" role="tabpanel" aria-labelledby="sheetTab-script" hidden>
+            <!-- ACTING & PERFORMANCE -->
+            <div class="inspector-section">
+              <h3 class="section-label"><label for="shotActionInput">Action &amp; performance</label></h3>
+              <textarea id="shotActionInput" aria-label="Action and performance" rows="3" placeholder="Blocking, expression, gesture, gag beat..."></textarea>
+            </div>
+
+            <!-- DIALOGUE & READ-TIME METER -->
+            <div class="inspector-section">
+              <h3 class="section-label"><label for="shotDialogueInput">Dialogue</label></h3>
+              <textarea id="shotDialogueInput" aria-describedby="dialogueEstimate" rows="2"></textarea>
+              <div class="dialogue-readout" role="status" aria-live="polite" aria-atomic="true">
+                <span id="dialogueMeter" class="meter-badge">No dialogue</span>
+                <span id="dialogueEstimate" class="muted-meta" hidden></span>
+              </div>
+              <div class="field-grid-dialogue">
+                <label class="sheet-field"><span>Character</span><input id="shotSpeakerInput" type="text" placeholder="e.g. Kai"></label>
+                <label class="sheet-field"><span>Delivery</span><input id="shotDeliveryInput" type="text" placeholder="e.g. Deadpan"></label>
+              </div>
+            </div>
+          </div>
+          <div id="sheetPage-sound" role="tabpanel" aria-labelledby="sheetTab-sound" hidden>
+            <!-- SFX / AUDIO & CUT TRANSITION -->
+            <div class="inspector-section">
+              <h3 class="section-label">Sound &amp; transition</h3>
+              <label class="sheet-field"><span>Sound or music cue</span><input id="shotSfxInput" type="text"></label>
+              <div class="field-grid-2">
+                <label>
+                  <span>Cut Out</span>
+                  <select id="shotTransitionSelect">
+                    <option value="Cut">Hard Cut</option>
+                    <option value="Smash Cut">Smash Cut</option>
+                    <option value="Match Cut">Match Cut</option>
+                    <option value="L-Cut">L-Cut (Audio leads)</option>
+                    <option value="J-Cut">J-Cut (Next audio in)</option>
+                    <option value="Whip Pan">Whip Pan</option>
+                    <option value="Dissolve">Dissolve</option>
+                    <option value="Fade Black">Fade to Black</option>
+                  </select>
+                </label>
+                <label>
+                  <span>Cast / BG Tags</span>
+                  <input id="shotTagsInput" type="text" placeholder="Kai, Toaster, Rooftop">
+                </label>
+              </div>
+              <label class="sheet-field"><span>Continuity</span><input id="shotContinuityInput" type="text"></label>
+            </div>
+          </div>
+          <div id="sheetPage-notes" role="tabpanel" aria-labelledby="sheetTab-notes" hidden>
+            <!-- DIRECTOR REDLINE NOTES -->
+            <div class="inspector-section redline-box">
+              <h3 class="section-label red-label">Director notes <span id="sheetNotePurpose" class="note-purpose" hidden></span></h3>
+              <textarea id="shotNotesInput" aria-label="Director revision notes" rows="2" placeholder="Push silhouette harder, hold 6 more frames on reaction..."></textarea>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div id="sidebarShotHistory"><button type="button" id="moreShotFields" class="btn-ghost" aria-controls="sheetPanel" hidden>More fields ↓</button></div>
+    </div>
+
+    <!-- BOTTOM: SCRUBBABLE ANIMATIC TIMELINE -->
+    <footer class="timeline-dock">
+      <div class="timeline-controls">
+        <div class="transport-group">
+          <button id="prevShotBtn" aria-keyshortcuts="ArrowLeft" aria-label="Back one shot" class="btn-icon" title="Previous shot (←)">Back</button>
+          <button id="playPauseBtn" aria-describedby="playbackState" aria-keyshortcuts="Space" class="btn-play" title="Play / Pause Animatic (Space)"><span id="deskPlayLabel">Play</span> <kbd class="tool-key" aria-hidden="true">Space</kbd></button>
+          <button id="nextShotBtn" aria-keyshortcuts="ArrowRight" aria-label="Next shot" class="btn-icon" title="Next shot (→)">Next</button>
+          <button id="toggleTimeline" type="button" class="btn-ghost" aria-expanded="false" aria-controls="timelineTrackWrap timelineFineControls"><span class="timeline-toggle-label"><span id="timelineAction">Show timeline</span> <i aria-hidden="true">▴</i></span><small id="timelinePosition">0 shots</small></button>
+          <label class="play-range"><span>Loop range</span><select id="loopScopeBtn"><option value="episode">Full episode</option><option value="scene">Current scene</option><option value="shot">Current shot</option></select></label>
+        </div>
+
+        <details class="menu timeline-options" id="timelineOptions" hidden>
+          <summary title="Loop range, zoom and keyboard settings"><span id="timelineSettingsLabel">Range</span> <small id="timelineRangeValue" hidden>Episode</small></summary>
+          <div class="timeline-options-body"><strong>Timeline settings</strong>
+            <label class="time-unit-setting"><span>Playback time display</span><select id="deskTimeUnit"><option value="seconds">Seconds</option><option value="timecode">MM:SS:FF</option></select></label>
+          </div>
+        </details>
+
+        <div class="timeline-position-info">
+          <div class="timecode-readout mono" role="timer" aria-live="off" aria-label="Playhead and total runtime in minutes, seconds, frames" title="Minutes : seconds : frames">
+            <small class="tc-format" aria-hidden="true">MM:SS:FF</small>
+            <span class="screen-reader-only">Playhead </span><span id="playheadTimecode">00:00:00</span>
+            <span class="tc-sep" aria-hidden="true">/</span><span class="screen-reader-only"> of </span>
+            <span id="totalTimecode">00:00:00</span>
+          </div>
+        </div>
+        <div class="timeline-right-controls" id="timelineFineControls">
+          <label class="zoom-control" title="Timeline zoom">
+            <span class="tiny-label">Zoom</span>
+            <input id="timelineZoomInput" type="range" aria-label="Timeline zoom" aria-valuetext="Shot overview" min="36" max="120" value="64">
+          </label>
+          <div id="timelineSearchSummary" hidden>
+            <button id="clearTimelineSearch" type="button"><span id="timelineSearchTerm"><span class="search-prefix">Showing </span><span id="timelineQuery"></span></span><span id="filterOutside" hidden>Open shot outside results</span><span class="clear-search-label">Show all shots</span></button>
+          </div>
+          <button id="headerShortcutToggle" class="shortcut-toggle btn-ghost" role="switch" aria-checked="true" aria-label="Single-key shortcuts" title="Enable or disable single-key shortcuts">Shortcuts <span id="headerShortcutState" aria-hidden="true">on</span></button>
+          <button type="button" id="timelineKeys" class="btn-ghost" aria-haspopup="dialog" aria-keyshortcuts="?" title="Keyboard shortcuts for selecting, trimming, and moving shots">Shortcuts <kbd class="tool-key" aria-hidden="true">?</kbd></button>
+        </div>
+      </div>
+
+      <p class="clip-edit-hint"><span>On a focused clip</span> <span class="edit-keys"><kbd>← →</kbd> Select shot</span> <span class="edit-keys"><kbd>Shift</kbd> + arrows trim 0.1s</span> <span class="edit-keys"><kbd>Alt</kbd> + arrows move</span></p>
+      <div class="timeline-filmstrip">
+        <div id="timelineSceneHeading" hidden><small>In view</small><strong></strong><span></span></div>
+        <button id="pageEarlierShots" class="filmstrip-page" type="button" aria-label="Scroll to earlier shots" aria-controls="timelineTrackWrap" title="Scroll to earlier shots" hidden>‹</button>
+        <div class="timeline-track-wrap" id="timelineTrackWrap">
+          <div class="timeline-track" id="timelineTrack" role="group" aria-label="Shot timeline" aria-describedby="clipKeyHelp"></div>
+        </div>
+        <button id="pageLaterShots" class="filmstrip-page" type="button" aria-label="Scroll to later shots" aria-controls="timelineTrackWrap" title="Scroll to later shots" hidden>›</button>
+      </div>
+    </footer>
+  </main>
+
+  <!-- VIEW 2: STORYBOARD WALL (BEAT BOARD) -->
+  <main id="boardView" class="workspace-board" tabindex="-1" aria-label="Storyboard wall" hidden>
+    <div class="board-toolbar">
+      <div class="board-toolbar-left">
+        <div class="board-title-row"><h2 id="boardEpisodeTitle">Episode 01</h2><button id="boardAddSceneBtn" class="btn-accent-sm">+ Scene</button></div>
+        <div class="board-count-row"><span id="boardMeta" role="status" class="muted-meta"></span><label class="board-jump" hidden><span>Scene</span><select id="boardJumpScene" aria-label="Jump to scene"></select></label><label class="board-detail-option"><input type="checkbox" role="switch" id="boardShowDetails"> Full cards</label><button id="clearBoardFilters" class="btn-ghost" hidden disabled>Clear filters</button></div>
+        <p id="boardOrderHint" hidden><span class="board-pointer-hint">Open a shot to edit. Drag or choose Move to reorder.</span><span class="board-touch-hint">Open a shot to edit. Choose Move to reorder.</span></p>
+        <p id="boardKeyHint">Arrow keys browse · Enter opens in Desk · Tab reaches shot actions</p>
+      </div>
+      <div class="board-toolbar-right">
+        <div id="boardSearchHome"></div>
+      </div>
+    </div>
+    <div id="boardScenesContainer" class="board-scenes"></div>
+  </main>
+
+  <!-- VIEW 3: SCREENING THEATER -->
+  <main id="theaterView" class="workspace-theater" tabindex="-1" aria-label="Screening theater" hidden>
+    <div class="theater-stage">
+      <h2 class="screen-reader-only">Screening theater</h2>
+      <div class="screening-picture">
+        <div class="theater-screen-wrap">
+          <div class="screening-frame">
+            <canvas id="theaterCanvas" role="img" aria-label="Screening frame" width="960" height="540"></canvas>
+            <div id="theaterDialogue" class="burn-dialogue" hidden></div>
+          </div>
+          <div class="screening-slate">
+            <div id="theaterShotInfo">
+              <strong id="theaterShotTitle"></strong>
+              <div class="screening-shot-meta">
+                <span id="theaterShotSlate" class="mono"></span>
+                <span id="screeningStatus" class="stage-status"></span>
+                <span id="screeningDialogueWarning" class="dialogue-warning" hidden></span>
+              </div>
+            </div>
+            <span id="theaterSfx" class="burn-sfx" hidden></span>
+            <span class="screening-clock"><small id="theaterTimeFormat">Seconds</small> <span id="theaterTimecode" class="mono">0.0s / 0.0s</span></span>
+          </div>
+          <span id="flattenedPoseNotice" hidden>Single-layer image</span>
+        </div>
+
+        <div class="theater-controls">
+          <div class="screening-transport">
+            <button id="theaterPrevBtn" aria-keyshortcuts="ArrowLeft" aria-label="Back one shot" class="btn-icon">Back</button>
+            <button id="theaterPlayBtn" aria-describedby="playbackState" aria-keyshortcuts="Space" class="btn-play"><span id="theaterPlayLabel">Play</span> <kbd class="tool-key" aria-hidden="true">Space</kbd></button>
+            <button id="theaterNextBtn" aria-keyshortcuts="ArrowRight" aria-label="Next shot" class="btn-icon">Next</button>
+            <label class="play-range"><span>Loop range</span><select id="theaterScopeBtn"><option value="episode">Full episode</option><option value="scene">Current scene</option><option value="shot">Current shot</option></select></label>
+          </div>
+          <div class="screening-actions">
+            <label class="screening-layers"><span>Artwork</span><select id="screeningLayers">
+              <option value="all">All layers</option><option value="no-redlines">No redlines</option><option value="ink">Ink only</option>
+            </select></label>
+            <button id="theaterDropNoteBtn" class="btn-ghost" aria-keyshortcuts="N" title="Pause and add a director note (N)">Add note <kbd class="tool-key" aria-hidden="true">N</kbd></button>
+            <button id="theaterJumpDeskBtn" class="btn-ghost">Edit in Desk</button>
+            <button id="theaterKeys" class="btn-ghost" type="button" aria-haspopup="dialog">Shortcuts</button>
+          </div>
+        </div>
+
+        <div class="screening-seek">
+          <input id="theaterScrub" aria-label="Screening position" type="range" min="0" max="1000" value="0">
+          <div id="screeningScenes" aria-hidden="true"></div>
+          <div id="screeningRuler" aria-hidden="true"></div>
+        </div>
+      </div>
+
+      <div class="screening-rail">
+        <label class="screening-jump" hidden>Jump to shot <select id="screeningShotPicker" aria-label="Jump to shot by title"></select></label>
+        <section id="screeningNotes" class="screening-notes" aria-labelledby="screeningNotesTitle">
+          <div class="screening-notes-head"><h3 id="screeningNotesTitle" tabindex="-1" aria-describedby="screeningNotePurpose screeningNoteText">Director notes</h3></div>
+          <span id="screeningNotePurpose" class="note-purpose" hidden></span><p id="screeningNoteText">No notes on this shot.</p>
+          <div class="screening-note-history"><button id="undoTheaterNote" hidden>Undo note</button><button id="redoTheaterNote" hidden>Redo note</button></div>
+        </section>
+        <section class="screening-timeline" aria-label="Shots in screening order">
+          <div class="screening-timeline-head"><h3>Screening order</h3><span id="screeningNoteCount"><span id="noScreeningNotes">No shots with notes</span><select id="screeningNotedShots" title="Jump to a shot with director notes" aria-label="Jump to a shot with director notes" hidden></select></span></div>
+          <div id="theaterSearchHome"></div>
+          <p id="screeningFilterScope" role="status" hidden></p>
+          <div class="screening-track-wrap">
+            <div id="theaterChapters" role="group" aria-label="Shots in playback order"></div>
+          </div>
+        </section>
+      </div>
+    </div>
+  </main>
+
+  <footer id="phoneNavigation" hidden></footer>
+
+  <dialog id="theaterQuickNote" class="studio-modal" aria-labelledby="theaterNoteShotLabel">
+    <form method="dialog" class="modal-card" id="theaterNoteForm">
+      <div class="modal-head"><h2 id="theaterNoteShotLabel">Add director note</h2><button type="button" id="theaterCancelNoteBtn" aria-label="Close note editor" class="btn-icon">×</button></div>
+      <p id="theaterExistingNote" hidden></p>
+      <label class="sheet-field"><span>New director note</span><textarea id="theaterNoteInput" aria-describedby="noteSaveKeys noteStatusHint" rows="3" required></textarea></label>
+      <small id="noteSaveKeys" class="muted-meta">Enter or Ctrl+Enter saves the note. Shift+Enter adds a line.</small>
+      <label id="noteStatusChoice" class="sheet-field"><span>Shot status after saving</span><select id="noteStatusSelect"></select></label>
+      <span class="muted-meta" id="noteStatusHint"></span>
+      <div class="modal-foot-right"><button type="submit" id="theaterSaveNoteBtn" aria-keyshortcuts="Control+Enter Meta+Enter" class="btn-accent-sm" disabled>Save note</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="lineDialog" class="studio-modal" aria-labelledby="lineTitle" aria-describedby="lineContext">
+    <form id="lineForm" class="modal-card">
+      <div class="modal-head"><h2 id="lineTitle">Place a line</h2></div>
+      <p id="lineContext" class="muted-meta"></p>
+      <canvas id="linePreview" width="480" height="270" aria-hidden="true"></canvas>
+      <p id="lineHelp">Choose each point as a percentage from the left and top edges of the drawing.</p>
+      <div class="line-points">
+        <fieldset><legend>Start point</legend>
+          <label>Left (%) <input name="startX" type="number" min="0" max="100" step="0.1" value="25" required autofocus></label>
+          <label>Top (%) <input name="startY" type="number" min="0" max="100" step="0.1" value="50" required></label>
+        </fieldset>
+        <fieldset><legend>End point</legend>
+          <label>Left (%) <input name="endX" type="number" min="0" max="100" step="0.1" value="75" required></label>
+          <label>Top (%) <input name="endY" type="number" min="0" max="100" step="0.1" value="50" required></label>
+        </fieldset>
+      </div>
+      <p id="lineError" role="alert" hidden></p>
+      <div class="modal-foot-right"><button type="button" id="cancelLine">Cancel</button><button type="submit" class="btn-accent-sm">Place line</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="sceneSettingsDialog" class="studio-modal" aria-labelledby="sceneSettingsTitle">
+    <form method="dialog" class="modal-card">
+      <div class="modal-head"><h2 id="sceneSettingsTitle">Scene settings</h2></div>
+      <label class="sheet-field"><span>Scene title</span><input id="sceneNameField" required autofocus></label>
+      <div class="modal-foot">
+        <button type="button" class="btn-ghost danger-text" id="removeSceneBtn">Delete scene…</button>
+        <div class="modal-foot-right"><button type="button" id="cancelSceneSettings">Cancel</button><button value="save" class="btn-accent-sm">Save</button></div>
+      </div>
+    </form>
+  </dialog>
+
+  <dialog id="deleteShotDialog" class="studio-modal" aria-labelledby="deleteShotHeading" aria-describedby="deleteShotDescription">
+    <form method="dialog" class="modal-card">
+      <div class="modal-head"><h2 id="deleteShotHeading">Delete shot?</h2></div>
+      <p id="deleteShotDescription"></p>
+      <div class="modal-foot-right"><button value="cancel" autofocus>Cancel</button><button value="delete" class="danger-text" id="confirmDeleteShot">Delete shot</button></div>
+    </form>
+  </dialog>
+
+  <dialog id="boardMoveDialog" class="studio-modal" aria-labelledby="boardMoveTitle">
+    <form method="dialog" class="modal-card">
+      <div class="modal-head"><h3 id="boardMoveTitle">Move shot</h3></div>
+      <label class="sheet-field"><span>Destination scene</span><select id="boardMoveScene"></select></label>
+      <label class="sheet-field"><span>Position in scene</span><select id="boardMovePosition" aria-describedby="boardMoveSlate"></select></label>
+      <p id="boardMoveSlate" class="muted-meta" role="status"></p>
+      <div class="modal-foot-right"><button value="cancel">Cancel</button><button value="move" class="btn-accent-sm" id="boardMoveConfirm" aria-describedby="boardMoveSlate" disabled>Move shot</button></div>
+    </form>
+  </dialog>
+
+  <!-- EPISODE MODAL -->
+  <dialog id="episodeModal" aria-label="Episode settings" class="studio-modal">
+    <form method="dialog" class="modal-card">
+      <div class="modal-head">
+        <h3>Episode Settings</h3>
+        <button aria-label="Close episode settings" value="cancel" class="btn-icon">×</button>
+      </div>
+      <label class="modal-field">
+        <span>Episode Title</span>
+        <input id="modalEpisodeTitle" type="text" required>
+      </label>
+      <label class="modal-field">
+        <span>Logline / Director's Intent</span>
+        <textarea id="modalEpisodeIntent" rows="3" placeholder="What's the comedic engine or emotional turn of this episode?"></textarea>
+      </label>
+      <div class="modal-foot">
+        <button type="button" id="modalDeleteEpisodeBtn" class="btn-ghost danger-text">Delete Episode</button>
+        <div class="modal-foot-right">
+          <button value="cancel" class="btn-ghost">Cancel</button>
+          <button id="modalSaveEpisodeBtn" value="save" class="btn-accent-sm">Save</button>
+        </div>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- SHORTCUTS MODAL -->
+  <dialog id="shortcutsModal" aria-label="Keyboard shortcuts" class="studio-modal">
+    <div class="modal-card wide-modal">
+      <div class="modal-head">
+        <h3>Director's Keyboard Shortcuts</h3>
+        <button id="closeShortcutsBtn" aria-label="Close keyboard shortcuts" class="btn-icon">×</button>
+      </div>
+      <label class="shortcut-setting"><input type="checkbox" id="letterShortcuts" checked> Enable single-key shortcuts <strong id="shortcutState">On</strong></label>
+      <div class="shortcuts-grid">
+        <div>
+          <h4>Playback &amp; Navigation</h4>
+          <p><kbd>/</kbd> Find a shot in this workspace</p>
+          <p><kbd>Space</kbd> Play / Pause Animatic</p>
+          <p><kbd>←</kbd> / <kbd>→</kbd> or <kbd>,</kbd> / <kbd>.</kbd> Previous / next shot</p>
+          <p><kbd>1</kbd> <kbd>2</kbd> <kbd>3</kbd> Desk / Board / Theater</p>
+          <p><kbd>N</kbd> Add a shot in Desk or a note in Theater</p>
+          <p><kbd>Home</kbd> / <kbd>End</kbd> Start / end of screening</p>
+          <p id="clipKeyHelp">On timeline clips, use <kbd>Alt</kbd> + <kbd>←</kbd> / <kbd>→</kbd> to move within a scene, or <kbd>Shift</kbd> + arrows to trim by 0.1s.</p>
+          <p><kbd>H</kbd> Open Cuts / Branches / Rollback History</p>
+          <p><kbd>L</kbd> Open Studio Editing Log</p>
+          <p><kbd>A</kbd> Open Project &amp; Episode Access / Permissions</p>
+          <p><kbd>Ctrl+S</kbd> Save Cut Snapshot</p>
+        </div>
+        <div>
+          <h4>Drawing &amp; Camera</h4>
+          <p><kbd>P</kbd> Blue Rough Pencil</p>
+          <p><kbd>B</kbd> Ink Pen · <kbd>M</kbd> Value Marker</p>
+          <p><kbd>R</kbd> Director Redline · <kbd>E</kbd> Eraser</p>
+          <p><kbd>C</kbd> Camera Start/End Framing Box</p>
+          <p><kbd>[</kbd> / <kbd>]</kbd> Brush Size Down / Up</p>
+          <p>Choose Place line on the Sketch stage to enter start and end coordinates.</p>
+          <p><kbd>O</kbd> Onion Skin · <kbd>G</kbd> Framing Guides</p>
+          <p><kbd>Ctrl+Z</kbd> / <kbd>Ctrl+Shift+Z</kbd> Undo / redo shot edits, pose changes, and drawing on the active pose</p>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <!-- CUTS, BRANCHES & ROLLBACK DRAWER -->
+  <dialog id="vcsDrawer" class="vcs-drawer" aria-label="Version history and cut branches">
+    <div class="vcs-head">
+      <div>
+        <h2>Version history</h2>
+        <p id="vcsEpisodeTitle"></p>
+      </div>
+      <button id="closeVcsBtn" aria-label="Close cut history" class="btn-icon" title="Close (Esc)">×</button>
+    </div>
+
+    <!-- WORKING TREE SNAPSHOT BAR -->
+    <section class="vcs-working">
+      <div class="vcs-working-top">
+        <div class="vcs-branch-status">
+          <span class="branch-dot" id="vcsActiveDot"></span>
+          <strong class="mono" id="vcsActiveBranchLabel">main</strong>
+          <span id="vcsWorkingSummary" class="vcs-status-chip">Clean</span>
+        </div>
+        <button id="vcsDiscardBtn" class="btn-ghost danger-text" title="Restore the latest snapshot" disabled>Discard draft…</button>
+      </div>
+      <div class="vcs-commit-row">
+        <label class="cut-field"><span>Snapshot note</span><input id="vcsCommitMsg" type="text" placeholder="e.g. Tightened gag timing"></label>
+        <button id="vcsCommitBtn" aria-describedby="snapshotHelp" class="btn-accent-sm" title="Save a version of this cut and clear shot undo history">Save Snapshot</button>
+      </div>
+      <p id="snapshotHelp" class="muted-meta" hidden>Autosave updates the draft. A snapshot keeps a version in cut history.</p>
+      <p id="snapshotFeedback" class="muted-meta" role="status"></p>
+    </section>
+
+    <!-- BRANCHES / ALTERNATE CUTS -->
+    <section class="vcs-branches-bar">
+      <div class="section-row">
+        <h3 class="section-label">Branches</h3>
+        <div class="vcs-new-branch-form">
+          <label class="cut-field"><span>New branch name</span><input id="vcsNewBranchName" type="text" placeholder="e.g. alternate-ending"></label>
+          <button id="vcsCreateBranchBtn" class="btn-ghost">+ Branch</button>
+        </div>
+      </div>
+      <div id="vcsBranchList" class="vcs-branch-list"></div>
+    </section>
+
+    <!-- COMMIT GRAPH + DIFF INSPECTOR -->
+    <div class="vcs-split">
+      <section class="vcs-history-col">
+        <div class="vcs-col-head">
+          <h3 class="section-label">Snapshots</h3>
+          <span id="vcsCommitCount" class="tiny-val mono">0 snapshots</span>
+        </div>
+        <div id="vcsHistoryList" class="vcs-history-list"></div>
+      </section>
+
+      <section class="vcs-detail-col">
+        <div class="vcs-col-head">
+          <h3 class="section-label" id="snapshotInspectorHeading" tabindex="-1">Snapshot changes</h3>
+          <button id="backToSnapshots" class="btn-ghost">Back to snapshots</button>
+          <div class="vcs-diff-toggle">
+            <button id="vcsDiffParentBtn" class="toggle-chip active" data-diff-mode="parent">vs Parent</button>
+            <button id="vcsDiffLiveBtn" class="toggle-chip" data-diff-mode="live">vs Live Cut</button>
+          </div>
+        </div>
+        <div id="vcsCommitDetail" class="vcs-commit-detail"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- STUDIO EDITING LOG DRAWER -->
+  <dialog id="logDrawer" class="vcs-drawer log-drawer" aria-label="Studio editing log">
+    <div class="vcs-head">
+      <div>
+        <h2>Studio Editing Log</h2>
+        <p id="logDbTag" class="muted-meta" hidden>On this device</p>
+      </div>
+      <div id="logActions">
+        <button id="logRefreshBtn" class="btn-ghost" title="Refresh from database">↻ Refresh</button>
+        <button id="logExportCsvBtn" class="btn-ghost" title="Export filtered log as CSV">Export CSV</button>
+        <button id="logExportJsonBtn" class="btn-ghost" title="Export filtered log as JSON">Export JSON</button>
+      </div>
+      <button id="closeLogBtn" autofocus aria-label="Close editing log" class="btn-icon" title="Close (Esc)">×</button>
+    </div>
+
+    <div id="logStatsBar" class="log-stats-bar"></div>
+
+    <div class="log-filter-bar">
+      <select id="logScopeSelect" aria-label="Log scope">
+        <option value="episode">This Episode</option>
+        <option value="series">This Series</option>
+        <option value="all" selected>All visible activity</option>
+      </select>
+      <select id="logUserSelect" aria-label="Filter by account">
+        <option value="">All Accounts</option>
+      </select>
+      <select id="logCategorySelect" aria-label="Filter by category">
+        <option value="all">All Categories</option>
+        <option value="sketch">Sketching</option>
+        <option value="camera">Camera</option>
+        <option value="timing">Timing</option>
+        <option value="shot">Shots &amp; Poses</option>
+        <option value="scene">Scenes</option>
+        <option value="episode">Episodes &amp; Series</option>
+        <option value="vcs">Versioning / Branches</option>
+        <option value="account">Accounts</option>
+      </select>
+      <input id="logSearchInput" aria-label="Search editing log" title="Search by shot, action, or account" type="search" placeholder="Search log">
+    </div>
+
+    <div id="logFeedList" class="log-feed-list"></div>
+  </dialog>
+
+  <!-- PROJECT & EPISODE PERMISSIONS DRAWER -->
+  <dialog id="permDrawer" class="vcs-drawer perm-drawer" aria-label="Project and episode permissions">
+    <div class="vcs-head">
+      <div>
+        <span class="eyebrow">AUTHORIZATION &amp; ROLES</span>
+        <h2 id="permDrawerTitle">Project &amp; Episode Access</h2>
+      </div>
+      <button id="closePermBtn" aria-label="Close access settings" class="btn-icon" title="Close (Esc)">×</button>
+    </div>
+
+    <div class="perm-scroll">
+      <div id="permNotice" role="status" class="auth-notice" hidden></div>
+      <div id="permError" role="alert" class="auth-error" hidden></div>
+
+      <!-- YOUR EFFECTIVE PERMISSIONS -->
+      <section class="perm-card">
+        <div class="section-row">
+          <span class="section-label">YOUR EFFECTIVE ACCESS ON THIS EPISODE</span>
+          <span id="permSelfRolePill" class="role-badge mono">owner</span>
+        </div>
+        <div id="permSelfCaps" class="cap-grid"></div>
+      </section>
+
+      <!-- PROJECT VISIBILITY & DEFAULT POLICY -->
+      <section id="permPolicyCard" class="perm-card">
+        <div class="section-row">
+          <span class="section-label">PROJECT VISIBILITY &amp; DEFAULT POLICY</span>
+          <span id="permPolicySeriesLabel" class="tiny-val mono"></span>
+        </div>
+        <div class="perm-policy-row">
+          <label class="modal-field">
+            <span>Project Visibility</span>
+            <select id="permVisibilitySelect" aria-describedby="visibilityHelp">
+              <option value="studio">Read-only guest previews</option>
+              <option value="restricted">Invite only</option>
+            </select>
+          </label>
+          <label class="modal-field" id="permDefaultRoleWrap">
+            <span>Default role for signed-in members</span>
+            <select id="permDefaultRoleSelect">
+              <option value="viewer">Viewer (Watch &amp; Screen Only)</option>
+              <option value="reviewer">Reviewer (Redline &amp; Notes Only)</option>
+              <option value="artist">Artist (Sketch, Shots &amp; Alt Branches)</option>
+              <option value="director">Director (Full Cut, Approve &amp; Publish)</option>
+            </select>
+          </label>
+          <button id="savePolicyBtn" class="btn-accent-sm">Save Policy</button>
+        </div>
+        <p id="visibilityHelp" class="muted-meta">Guests can view and screen projects with guest previews enabled. Invite-only projects require a grant.</p>
+      </section>
+
+      <!-- ASSIGN PROJECT OR EPISODE PERMISSION -->
+      <section id="permAssignCard" class="perm-card">
+        <div class="section-row">
+          <span class="section-label">ASSIGN PROJECT OR EPISODE PERMISSIONS</span>
+          <span class="tiny-val">Episode overrides take priority over project grants</span>
+        </div>
+        <form id="permGrantForm" class="perm-grant-form">
+          <div class="perm-form-grid">
+            <label class="modal-field">
+              <span>Account</span>
+              <select id="permGrantUserSelect"></select>
+            </label>
+            <label class="modal-field">
+              <span>Scope</span>
+              <select id="permGrantScopeSelect"></select>
+            </label>
+            <label class="modal-field">
+              <span>Role Preset</span>
+              <select id="permGrantRoleSelect">
+                <option value="owner">Owner (Full + Access Admin)</option>
+                <option value="director">Director (Approve + Publish)</option>
+                <option value="artist" selected>Artist (Sketch + Shots + Branch)</option>
+                <option value="reviewer">Reviewer (Redline + Notes)</option>
+                <option value="viewer">Viewer (Read-Only)</option>
+                <option value="none">No Access (Hide Episode)</option>
+              </select>
+            </label>
+          </div>
+
+          <div class="perm-caps-editor">
+            <span class="tiny-label">FINE-GRAINED CAPABILITY OVERRIDES (OPTIONAL)</span>
+            <div id="permGrantCapsCheckboxes" class="cap-check-grid"></div>
+          </div>
+
+          <div class="perm-form-foot">
+            <span id="permOverrideHint" class="muted-meta">Using standard preset capabilities</span>
+            <button type="submit" class="btn-accent-sm">Assign Permission</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- PROJECT-LEVEL GRANTS -->
+      <section class="perm-card">
+        <div class="section-row">
+          <span class="section-label">PROJECT (SERIES) MEMBER GRANTS</span>
+          <span id="permSeriesGrantCount" class="tiny-val mono">0</span>
+        </div>
+        <div id="permSeriesGrantList" class="perm-list"></div>
+      </section>
+
+      <!-- EPISODE-LEVEL OVERRIDES -->
+      <section class="perm-card">
+        <div class="section-row">
+          <span class="section-label">EPISODE-LEVEL OVERRIDES</span>
+          <span id="permEpisodeGrantCount" class="tiny-val mono">0</span>
+        </div>
+        <div id="permEpisodeGrantList" class="perm-list"></div>
+      </section>
+
+      <!-- STUDIO ADMINS -->
+      <section id="permAdminSection" class="perm-card" hidden>
+        <div class="section-row">
+          <span class="section-label">STUDIO ADMINS (FULL ACCESS TO ALL PROJECTS)</span>
+          <span class="tiny-val" id="adminMinimum">At least one studio admin is required</span>
+        </div>
+        <div id="permAdminList" class="perm-list"></div>
+      </section>
+    </div>
+  </dialog>
+
+  <!-- ACCOUNT & AUTH MODAL -->
+  <dialog id="authModal" aria-modal="true" aria-labelledby="authModalTitle" class="studio-modal">
+    <figure id="authPreview" hidden>
+      <figcaption><span>Read-only preview</span><strong id="authPreviewEpisode"></strong></figcaption>
+      <img id="authPreviewFrame" alt="">
+      <p id="authPreviewShot"></p>
+    </figure>
+    <div class="modal-card auth-card">
+      <div class="modal-head">
+        <div>
+          <div class="auth-brand"><span class="brand-mark" aria-hidden="true"></span>Scene Manager</div>
+          <h2 id="authModalTitle">Sign in to your studio</h2>
+        </div>
+        <button type="button" id="closeAuthBtn" aria-label="Close account dialog" class="btn-icon" title="Close">×</button>
+      </div>
+
+      <div class="auth-messages">
+        <div id="authNotice" role="status" class="auth-notice" hidden></div>
+        <div id="authError" role="alert" class="auth-error" hidden></div>
+      </div>
+
+      <!-- AUTH TABS (SIGN IN / REGISTER) -->
+      <div id="authFormsPanel">
+        <div class="auth-tabs" role="tablist" aria-label="Studio sign-in options">
+          <button type="button" id="authTabLogin" class="auth-tab active" role="tab" aria-controls="loginPanel" aria-selected="true" tabindex="0" data-auth-tab="login">Sign In</button>
+          <button type="button" id="authTabRegister" class="auth-tab" role="tab" aria-controls="registerPanel" aria-selected="false" tabindex="-1" data-auth-tab="register">Create Account</button>
+        </div>
+
+        <div id="loginPanel" role="tabpanel" aria-labelledby="authTabLogin">
+          <form id="loginForm" class="auth-form">
+            <label class="modal-field">
+              <span>Username</span>
+              <input id="loginUsername" type="text" autocomplete="username" required>
+            </label>
+            <label class="modal-field">
+              <span>Password</span>
+              <input id="loginPassword" type="password" autocomplete="current-password" required>
+            </label>
+            <div class="auth-demo-hint">
+              <span>Demo account <code class="mono">director</code> / <code class="mono">director123</code></span>
+              <button type="button" id="fillDemoLoginBtn" class="btn-chip">Fill demo login</button>
+            </div>
+            <div class="auth-entry-actions">
+              <button type="submit" class="btn-accent-sm wide-btn">Sign In</button>
+              <button type="button" id="previewStudioBtn" hidden>Preview read-only</button>
+            </div>
+          </form>
+        </div>
+
+        <div id="registerPanel" role="tabpanel" aria-labelledby="authTabRegister" hidden>
+          <form id="registerForm" class="auth-form">
+            <div class="field-grid-2">
+              <label class="modal-field">
+                <span>Username</span>
+                <input id="regUsername" type="text" autocomplete="username" placeholder="alex_boards" required>
+              </label>
+              <label class="modal-field">
+                <span>Display Name</span>
+                <input id="regDisplayName" type="text" placeholder="Alex Rivera" required>
+              </label>
+            </div>
+            <div class="field-grid-2">
+              <label class="modal-field">
+                <span>Studio Role</span>
+                <select id="regRole">
+                  <option value="Director">Director</option>
+                  <option value="Storyboard Artist">Storyboard Artist</option>
+                  <option value="Animator">Animator</option>
+                  <option value="Writer">Writer</option>
+                  <option value="Producer">Producer</option>
+                  <option value="Reviewer">Reviewer</option>
+                </select>
+              </label>
+              <label class="modal-field">
+                <span>Password</span>
+                <input id="regPassword" type="password" autocomplete="new-password" placeholder="Min 4 chars" required>
+              </label>
+            </div>
+            <button type="submit" class="btn-accent-sm wide-btn">Create Studio Account</button>
+          </form>
+        </div>
+        <label class="shortcut-setting auth-shortcuts"><input id="authShortcuts" type="checkbox" checked>Enable single-key shortcuts</label>
+      </div>
+
+      <!-- SIGNED-IN PROFILE VIEW -->
+      <div id="profilePanel" class="profile-panel" hidden>
+        <div class="profile-hero">
+          <span id="profileAvatarBig" class="avatar-big">D</span>
+          <div>
+            <strong id="profileDisplayNameHero">Lead Director</strong>
+            <div class="muted-meta mono" id="profileMetaHero">@director · Director</div>
+          </div>
+        </div>
+
+        <form id="profileForm" class="auth-form">
+          <div class="field-grid-2">
+            <label class="modal-field">
+              <span>Display Name</span>
+              <input id="profileDisplayNameInput" type="text" required>
+            </label>
+            <label class="modal-field">
+              <span>Studio Role</span>
+              <select id="profileRoleSelect">
+                <option value="Director">Director</option>
+                <option value="Storyboard Artist">Storyboard Artist</option>
+                <option value="Animator">Animator</option>
+                <option value="Writer">Writer</option>
+                <option value="Producer">Producer</option>
+                <option value="Reviewer">Reviewer</option>
+              </select>
+            </label>
+          </div>
+          <fieldset class="swatch-field"><legend>Badge color</legend>
+            <div id="profileColorSwatches" class="color-swatches"></div>
+          </fieldset>
+          <button type="submit" class="btn-accent-sm wide-btn">Save Profile</button>
+        </form>
+
+        <button type="button" id="accountAccessBtn" aria-haspopup="dialog">Project access</button>
+        <div class="profile-accounts-box">
+          <span class="section-label">STUDIO MEMBERS</span>
+          <div id="studioAccountsList" class="studio-accounts-list"></div>
+        </div>
+
+        <div class="modal-foot">
+          <button type="button" id="switchAccountBtn" class="btn-ghost">Switch / Add Account</button>
+          <button type="button" id="logoutBtn" class="btn-ghost danger-text">Sign Out</button>
+        </div>
+      </div>
+    </div>
+  </dialog>
+
+  <script src="src/slates.js"></script>
+  <script src="src/storage.js"></script>
+  <script src="src/api.js"></script>
+  <script src="src/sample-show.js"></script>
+  <script src="src/vcs.js"></script>
+  <script src="src/stage.js"></script>
+  <script src="src/animatic.js"></script>
+  <script src="src/app.js"></script>
+</body>
+</html>
